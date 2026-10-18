@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -33,8 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
@@ -77,6 +80,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 @Composable
 fun TextInput(label: String, value: String, onValue: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "") {
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
@@ -84,6 +88,8 @@ fun TextInput(label: String, value: String, onValue: (String) -> Unit, modifier:
         placeholder = if (placeholder.isEmpty()) null else ({ Text(placeholder) }),
         singleLine = true,
         shape = FieldShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -99,6 +105,7 @@ fun NumInput(
     suffix: String? = null,
 ) {
     var text by remember(key) { mutableStateOf(if (value == 0.0) "" else fmtNum(value)) }
+    val focus = LocalFocusManager.current
     OutlinedTextField(
         value = text,
         onValueChange = { t ->
@@ -114,7 +121,8 @@ fun NumInput(
         suffix = if (suffix.isNullOrEmpty()) null else ({ Text(suffix) }),
         singleLine = true,
         shape = FieldShape,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
         textStyle = LocalTextStyle.current.copy(fontFamily = Mono),
         modifier = modifier.fillMaxWidth(),
     )

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -48,8 +51,14 @@ fun HppApp(vm: HppViewModel) {
         var tab by rememberSaveable { mutableStateOf(Tab.Bahan) }
         // Layar selebar 600dp ke atas (tablet) memakai menu samping dan dua kolom.
         val wide = LocalConfiguration.current.screenWidthDp >= 600
+        val focus = LocalFocusManager.current
 
         Scaffold(
+            // Ketuk area kosong di mana saja: kursor hilang dan keyboard menutup.
+            // Ketukan pada kolom, tombol, atau chip sudah diproses komponen itu lebih dulu.
+            modifier = Modifier.pointerInput(Unit) {
+                detectTapGestures(onTap = { focus.clearFocus() })
+            },
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
                 if (!wide) {
