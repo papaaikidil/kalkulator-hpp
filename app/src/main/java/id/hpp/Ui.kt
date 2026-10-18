@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
@@ -52,6 +54,9 @@ fun HppApp(vm: HppViewModel) {
         // Layar selebar 600dp ke atas (tablet) memakai menu samping dan dua kolom.
         val wide = LocalConfiguration.current.screenWidthDp >= 600
         val focus = LocalFocusManager.current
+        // Saat keyboard terbuka, bar menu bawah disembunyikan. Dengan begitu Scaffold memakai
+        // tinggi keyboard sebagai batas bawah isi, dan kolom yang sedang diisi tergulir ke atas keyboard.
+        val keyboardTerbuka = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
         Scaffold(
             // Ketuk area kosong di mana saja: kursor hilang dan keyboard menutup.
@@ -61,7 +66,7 @@ fun HppApp(vm: HppViewModel) {
             },
             containerColor = MaterialTheme.colorScheme.background,
             bottomBar = {
-                if (!wide) {
+                if (!wide && !keyboardTerbuka) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                         Tab.values().forEach { t ->
                             NavigationBarItem(
