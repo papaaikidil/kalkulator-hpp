@@ -33,6 +33,7 @@ data class Resep(
     val satuan: String = "botol",
     val susut: Double = 5.0,
     val margin: Double = 50.0,
+    val hargaManual: Double = 0.0,
     val items: List<ItemResep> = emptyList(),
     val lain: List<BiayaLain> = emptyList(),
 )
@@ -95,8 +96,34 @@ fun hitung(r: Resep, bahan: List<Bahan>): Hasil {
     return Hasil(biayaBahan, susut, lain, total, qty, hpp, harga, untung, bep, untung * qty, baris)
 }
 
+/** Hasil analisis bila Anda menjual di harga tertentu (harga di lapangan). */
+data class AnalisaHarga(
+    val harga: Double,
+    val untung: Double,
+    val marginHpp: Double,
+    val marginJual: Double,
+    val untungBatch: Double,
+    val bep: Int,
+)
+
+/** Margin dari HPP = untung / HPP. Margin dari harga jual = untung / harga jual. */
+fun analisaHarga(h: Hasil, harga: Double): AnalisaHarga {
+    val untung = harga - h.hpp
+    val mHpp = if (h.hpp > 0) untung / h.hpp * 100.0 else 0.0
+    val mJual = if (harga > 0) untung / harga * 100.0 else 0.0
+    val bep = if (harga > 0 && h.qty > 0 && untung > 0) ceil(h.total / harga - 1e-9).toInt() else 0
+    return AnalisaHarga(harga, untung, mHpp, mJual, untung * h.qty, bep)
+}
+
 private val rupiahFormat: NumberFormat =
     NumberFormat.getIntegerInstance(Locale("id", "ID")).apply { isGroupingUsed = true }
+
+fun fmt1(v: Double): String = String.format(Locale("id", "ID"), "%.1f", v)
+
+fun pct(v: Double): String = fmt1(v) + "%"
+
+fun rpBertanda(v: Double): String =
+    (if (v > 0.5) "+" else if (v < -0.5) "-" else "") + rp(kotlin.math.abs(v))
 
 fun rp(v: Double): String = "Rp" + rupiahFormat.format(Math.round(v))
 
@@ -119,7 +146,7 @@ fun sampleState(): AppState = AppState(
     resep = listOf(
         Resep(
             id = "r1", nama = "Pengusir semut, pakai alkohol", hasil = 20.0, satuan = "botol",
-            susut = 5.0, margin = 50.0,
+            susut = 5.0, margin = 50.0, hargaManual = 15000.0,
             items = listOf(
                 ItemResep("i1", "b1", 60.0), ItemResep("i2", "b2", 1000.0), ItemResep("i3", "b4", 940.0),
                 ItemResep("i4", "b5", 20.0), ItemResep("i5", "b6", 20.0),

@@ -60,13 +60,13 @@ fun HasilScreen(vm: HppViewModel, wide: Boolean) {
         if (wide) {
             item(key = "dua-kolom") {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Utama(r, h) }
+                    Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Utama(vm, r, h) }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) { Bandingkan(vm, r, s) }
                 }
             }
         } else {
             item(key = "utama") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Utama(r, h) }
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Utama(vm, r, h) }
             }
             item(key = "banding") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { Bandingkan(vm, r, s) }
@@ -76,10 +76,63 @@ fun HasilScreen(vm: HppViewModel, wide: Boolean) {
 }
 
 @Composable
-private fun Utama(r: Resep, h: Hasil) {
+private fun Utama(vm: HppViewModel, r: Resep, h: Hasil) {
     Hero(r, h)
     Stats(r, h)
+    HargaLapangan(vm, r, h)
     Komposisi(h)
+}
+
+/** Isi harga jual yang benar-benar dipakai di lapangan, lalu lihat margin riilnya. */
+@Composable
+private fun HargaLapangan(vm: HppViewModel, r: Resep, h: Hasil) {
+    val u = r.satuan.ifBlank { "unit" }
+    Panel {
+        Eyebrow("Harga jual di lapangan")
+        NumInput(
+            label = "Harga jual per $u (Rp)",
+            value = r.hargaManual,
+            onValue = { v -> vm.ubahResep(r.id) { it.copy(hargaManual = v) } },
+            key = r.id,
+        )
+        if (r.hargaManual <= 0) {
+            Text(
+                "Isi harga jual yang Anda pakai di lapangan untuk melihat margin riilnya. Harga saran: ${rp(h.harga)}.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Panel
+        }
+        val a = analisaHarga(h, r.hargaManual)
+        val rugi = a.untung < 0
+        val warna = if (rugi) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Eyebrow("Margin riil dari HPP")
+            Text(pct(a.marginHpp), fontFamily = Mono, fontSize = 36.sp, fontWeight = FontWeight.Medium, color = warna)
+            val selisih = a.marginHpp - r.margin
+            val banding = when {
+                kotlin.math.abs(selisih) < 0.05 -> "sama dengan target ${fmtNum(r.margin)}%"
+                selisih > 0 -> "${fmt1(selisih)} poin di atas target ${fmtNum(r.margin)}%"
+                else -> "${fmt1(-selisih)} poin di bawah target ${fmtNum(r.margin)}%"
+            }
+            Text(banding, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeyValueRow("Margin dari harga jual", pct(a.marginJual))
+            KeyValueRow("Untung per $u", rp(a.untung))
+            KeyValueRow("Untung satu batch", rp(a.untungBatch))
+            KeyValueRow("Balik modal", if (a.untung > 0) "${a.bep} $u" else "-")
+            KeyValueRow("Selisih dari harga saran", rpBertanda(r.hargaManual - h.harga))
+        }
+        if (rugi) {
+            Text(
+                "Harga jual di bawah HPP. Setiap $u rugi ${rp(-a.untung)}.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+    }
 }
 
 @Composable
