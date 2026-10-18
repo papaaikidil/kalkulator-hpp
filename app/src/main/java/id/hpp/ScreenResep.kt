@@ -121,10 +121,6 @@ private fun LazyListScope.form(vm: HppViewModel, r: Resep, bahan: List<Bahan>, o
                 NumInput("Susut bahan", r.susut, { v -> vm.ubahResep(r.id) { it.copy(susut = v) } }, Modifier.weight(1f), r.id, "%")
                 NumInput("Margin dari HPP", r.margin, { v -> vm.ubahResep(r.id) { it.copy(margin = v) } }, Modifier.weight(1f), r.id, "%")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NumInput("Jam kerja per batch", r.jam, { v -> vm.ubahResep(r.id) { it.copy(jam = v) } }, Modifier.weight(1f), r.id)
-                NumInput("Tarif per jam (Rp)", r.tarif, { v -> vm.ubahResep(r.id) { it.copy(tarif = v) } }, Modifier.weight(1f), r.id)
-            }
         }
     }
 
@@ -226,13 +222,7 @@ fun LiveCard(r: Resep, h: Hasil, onLihatHasil: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            KeyValueRow("Bahan", rp(h.bahan))
-            KeyValueRow("Susut (${fmtNum(r.susut)}%)", rp(h.susut))
-            KeyValueRow("Biaya lain", rp(h.lain))
-            KeyValueRow("Tenaga kerja", rp(h.tenaga))
-            KeyValueRow("Total satu batch", rp(h.total), strong = true)
-        }
+        RincianBiaya(h)
         Button(onClick = onLihatHasil, modifier = Modifier.fillMaxWidth()) { Text("Lihat hasil lengkap") }
     }
 }

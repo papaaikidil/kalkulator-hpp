@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,17 +131,22 @@ private fun Stats(r: Resep, h: Hasil) {
     }
 }
 
+private val Palet = listOf(
+    Color(0xFF2C6B4E), Color(0xFF3F8FB5), Color(0xFFD9A441), Color(0xFFC8664A),
+    Color(0xFF7A62B8), Color(0xFF8AA64A), Color(0xFF4FA6A0), Color(0xFF9A8F7E),
+)
+
 @Composable
 private fun Komposisi(h: Hasil) {
-    val bagian = listOf(
-        Triple("Bahan", h.bahan, 1f),
-        Triple("Susut", h.susut, 0.7f),
-        Triple("Biaya lain", h.lain, 0.45f),
-        Triple("Tenaga kerja", h.tenaga, 0.25f),
-    )
-    val warna = MaterialTheme.colorScheme.primary
     Panel {
-        Eyebrow("Komposisi biaya")
+        Eyebrow("Rincian biaya satu batch")
+        if (h.baris.isEmpty() || h.total <= 0) {
+            Text(
+                "Belum ada biaya. Tambahkan bahan di menu Resep.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Panel
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -148,30 +154,49 @@ private fun Komposisi(h: Hasil) {
                 .clip(RoundedCornerShape(6.dp))
                 .background(MaterialTheme.colorScheme.outlineVariant),
         ) {
-            bagian.forEach { (_, nilai, alpha) ->
-                val frac by animateFloatAsState(
-                    if (h.total > 0) (nilai / h.total).toFloat() else 0f,
-                    tween(600),
-                    label = "frac",
-                )
+            h.baris.forEachIndexed { i, b ->
+                val frac by animateFloatAsState((b.biaya / h.total).toFloat(), tween(600), label = "frac$i")
                 if (frac > 0.001f) {
-                    Box(Modifier.weight(frac).fillMaxHeight().background(warna.copy(alpha = alpha)))
+                    Box(Modifier.weight(frac).fillMaxHeight().background(Palet[i % Palet.size]))
                 }
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            bagian.forEach { (nama, nilai, alpha) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(warna.copy(alpha = alpha)))
-                        Spacer(Modifier.width(8.dp))
-                        Text(nama, style = MaterialTheme.typography.bodyMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            h.baris.forEachIndexed { i, b ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier
+                            .padding(top = 5.dp)
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Palet[i % Palet.size]),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(b.nama, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        if (b.detail.isNotEmpty()) {
+                            Text(
+                                b.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    val persen = if (h.total > 0) " · ${Math.round(nilai / h.total * 100)}%" else ""
-                    Text(rp(nilai) + persen, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(rp(b.biaya), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${Math.round(b.biaya / h.total * 100)}%",
+                            fontFamily = Mono,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        KeyValueRow("Total satu batch", rp(h.total), strong = true)
     }
 }
 

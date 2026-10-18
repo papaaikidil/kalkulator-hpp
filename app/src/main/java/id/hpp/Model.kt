@@ -33,8 +33,6 @@ data class Resep(
     val satuan: String = "botol",
     val susut: Double = 5.0,
     val margin: Double = 50.0,
-    val jam: Double = 0.0,
-    val tarif: Double = 0.0,
     val items: List<ItemResep> = emptyList(),
     val lain: List<BiayaLain> = emptyList(),
 )
@@ -47,11 +45,20 @@ data class AppState(
     val resep: List<Resep> = emptyList(),
 )
 
+enum class Kelompok { Bahan, Susut, Lain }
+
+/** Satu baris biaya dengan namanya sendiri, supaya tidak ada biaya yang digabung. */
+data class BarisBiaya(
+    val kelompok: Kelompok,
+    val nama: String,
+    val detail: String,
+    val biaya: Double,
+)
+
 data class Hasil(
     val bahan: Double,
     val susut: Double,
     val lain: Double,
-    val tenaga: Double,
     val total: Double,
     val qty: Double,
     val hpp: Double,
@@ -59,26 +66,33 @@ data class Hasil(
     val untung: Double,
     val bep: Int,
     val untungBatch: Double,
+    val baris: List<BarisBiaya>,
 )
 
 /** Hitung HPP satu batch. Margin dihitung dari HPP (markup), susut dari biaya bahan. */
 fun hitung(r: Resep, bahan: List<Bahan>): Hasil {
     val map = bahan.associateBy { it.id }
+    val baris = ArrayList<BarisBiaya>()
     var biayaBahan = 0.0
     for (item in r.items) {
-        val b = map[item.bahanId]
-        if (b != null) biayaBahan += item.qty * b.harga
+        val b = map[item.bahanId] ?: continue
+        val biaya = item.qty * b.harga
+        biayaBahan += biaya
+        baris.add(
+            BarisBiaya(Kelompok.Bahan, b.nama.ifBlank { "Bahan tanpa nama" }, "${fmtNum(item.qty)} ${b.satuan}".trim(), biaya)
+        )
     }
     val susut = biayaBahan * r.susut / 100.0
+    if (r.susut > 0) baris.add(BarisBiaya(Kelompok.Susut, "Susut bahan", "${fmtNum(r.susut)}%", susut))
+    for (l in r.lain) baris.add(BarisBiaya(Kelompok.Lain, l.nama.ifBlank { "Biaya tanpa nama" }, "", l.biaya))
     val lain = r.lain.sumOf { it.biaya }
-    val tenaga = r.jam * r.tarif
-    val total = biayaBahan + susut + lain + tenaga
+    val total = biayaBahan + susut + lain
     val qty = maxOf(r.hasil, 0.0)
     val hpp = if (qty > 0) total / qty else 0.0
     val harga = hpp * (1 + r.margin / 100.0)
     val untung = harga - hpp
     val bep = if (harga > 0 && qty > 0) ceil(total / harga - 1e-9).toInt() else 0
-    return Hasil(biayaBahan, susut, lain, tenaga, total, qty, hpp, harga, untung, bep, untung * qty)
+    return Hasil(biayaBahan, susut, lain, total, qty, hpp, harga, untung, bep, untung * qty, baris)
 }
 
 private val rupiahFormat: NumberFormat =
@@ -105,7 +119,7 @@ fun sampleState(): AppState = AppState(
     resep = listOf(
         Resep(
             id = "r1", nama = "Pengusir semut, pakai alkohol", hasil = 20.0, satuan = "botol",
-            susut = 5.0, margin = 50.0, jam = 1.0, tarif = 10000.0,
+            susut = 5.0, margin = 50.0,
             items = listOf(
                 ItemResep("i1", "b1", 60.0), ItemResep("i2", "b2", 1000.0), ItemResep("i3", "b4", 940.0),
                 ItemResep("i4", "b5", 20.0), ItemResep("i5", "b6", 20.0),
@@ -114,7 +128,7 @@ fun sampleState(): AppState = AppState(
         ),
         Resep(
             id = "r2", nama = "Pengusir semut, tanpa alkohol", hasil = 20.0, satuan = "botol",
-            susut = 5.0, margin = 50.0, jam = 1.0, tarif = 10000.0,
+            susut = 5.0, margin = 50.0,
             items = listOf(
                 ItemResep("j1", "b1", 60.0), ItemResep("j2", "b3", 1000.0), ItemResep("j3", "b4", 940.0),
                 ItemResep("j4", "b5", 20.0), ItemResep("j5", "b6", 20.0),

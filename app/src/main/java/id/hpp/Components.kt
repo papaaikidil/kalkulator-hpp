@@ -215,3 +215,32 @@ fun KeyValueRow(label: String, value: String, strong: Boolean = false) {
 
 @Composable
 fun SmallGap() = Spacer(Modifier.height(4.dp))
+
+/** Setiap bahan dan biaya ditulis satu per satu dengan namanya, lalu total satu batch. */
+@Composable
+fun RincianBiaya(h: Hasil) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (h.baris.isEmpty()) {
+            Text(
+                "Belum ada biaya. Tambahkan bahan atau biaya lain di bawah.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        h.baris.forEachIndexed { i, b ->
+            val judul = when (b.kelompok) {
+                Kelompok.Bahan -> "Bahan"
+                Kelompok.Lain -> "Biaya lain"
+                Kelompok.Susut -> ""
+            }
+            val kelompokBaru = i == 0 || h.baris[i - 1].kelompok != b.kelompok
+            if (kelompokBaru && judul.isNotEmpty()) {
+                if (i > 0) Spacer(Modifier.height(4.dp))
+                Eyebrow(judul)
+            }
+            KeyValueRow(if (b.detail.isEmpty()) b.nama else "${b.nama} (${b.detail})", rp(b.biaya))
+        }
+        Spacer(Modifier.height(2.dp))
+        KeyValueRow("Total satu batch", rp(h.total), strong = true)
+    }
+}

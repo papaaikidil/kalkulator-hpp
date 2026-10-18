@@ -52,8 +52,6 @@ object Store {
                 satuan = r.optString("satuan"),
                 susut = r.optDouble("susut", 0.0),
                 margin = r.optDouble("margin", 0.0),
-                jam = r.optDouble("jam", 0.0),
-                tarif = r.optDouble("tarif", 0.0),
                 items = r.optJSONArray("items").mapObjs {
                     ItemResep(it.optString("id"), it.optString("bahanId"), it.optDouble("qty", 0.0))
                 },
@@ -83,7 +81,7 @@ object Store {
             resep.put(
                 JSONObject()
                     .put("id", r.id).put("nama", r.nama).put("hasil", r.hasil).put("satuan", r.satuan)
-                    .put("susut", r.susut).put("margin", r.margin).put("jam", r.jam).put("tarif", r.tarif)
+                    .put("susut", r.susut).put("margin", r.margin)
                     .put("items", items).put("lain", lain)
             )
         }
