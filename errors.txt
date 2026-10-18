@@ -1,0 +1,2 @@
+57:e: file:///home/runner/work/kalkulator-hpp/kalkulator-hpp/app/src/main/java/id/hpp/Components.kt:12:43 Unresolved reference 'matchParentSize'.
+62:* What went wrong:
