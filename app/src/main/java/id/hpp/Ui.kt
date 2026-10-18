@@ -1,0 +1,104 @@
+package id.hpp
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+
+enum class Tab(val label: String, val icon: ImageVector) {
+    Bahan("Bahan", Icons.Outlined.Inventory2),
+    Resep("Resep", Icons.Outlined.Description),
+    Hasil("Hasil", Icons.Outlined.BarChart),
+}
+
+@Composable
+fun HppApp(vm: HppViewModel) {
+    HppTheme {
+        var tab by rememberSaveable { mutableStateOf(Tab.Bahan) }
+        // Layar selebar 600dp ke atas (tablet) memakai menu samping dan dua kolom.
+        val wide = LocalConfiguration.current.screenWidthDp >= 600
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (!wide) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+                        Tab.values().forEach { t ->
+                            NavigationBarItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Icon(t.icon, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { pad ->
+            Row(Modifier.fillMaxSize().padding(pad)) {
+                if (wide) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        windowInsets = WindowInsets(0, 0, 0, 0),
+                    ) {
+                        Tab.values().forEach { t ->
+                            NavigationRailItem(
+                                selected = tab == t,
+                                onClick = { tab = t },
+                                icon = { Icon(t.icon, contentDescription = null) },
+                                label = { Text(t.label) },
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+                    AnimatedContent(
+                        targetState = tab,
+                        modifier = Modifier.widthIn(max = 1100.dp),
+                        transitionSpec = {
+                            (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 20 }) togetherWith fadeOut(tween(140))
+                        },
+                        label = "layar",
+                    ) { t ->
+                        when (t) {
+                            Tab.Bahan -> BahanScreen(vm, wide)
+                            Tab.Resep -> ResepScreen(vm, wide) { tab = Tab.Hasil }
+                            Tab.Hasil -> HasilScreen(vm, wide)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Daun sederhana dengan tulang daun -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,26 C70,34 78,50 72,66 C68,76 60,82 54,84 C48,82 40,76 36,66 C30,50 38,34 54,26 Z" />
+    <path
+        android:strokeColor="#2C6B4E"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,36 L54,86" />
+</vector>
