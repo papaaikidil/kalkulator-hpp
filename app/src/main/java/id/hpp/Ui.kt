@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -65,6 +67,8 @@ fun HppApp(vm: HppViewModel) {
                 detectTapGestures(onTap = { focus.clearFocus() })
             },
             containerColor = MaterialTheme.colorScheme.background,
+            // Isi layar menyusut setinggi keyboard, supaya kolom yang diisi selalu ada di atas keyboard.
+            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.ime),
             bottomBar = {
                 if (!wide && !keyboardTerbuka) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
