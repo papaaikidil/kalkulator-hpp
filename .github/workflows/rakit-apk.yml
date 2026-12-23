@@ -43,13 +43,17 @@ jobs:
           git -c user.name="Kalkulator HPP" -c user.email="hpp@users.noreply.github.com" commit -qm "Catatan rakitan ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" build-log
 
+      # Foto layar (data contoh) disimpan di cabang foto-layar supaya tampilan bisa diperiksa.
       - name: Simpan foto layar hasil uji
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: foto-layar
-          path: app/build/foto
-          if-no-files-found: ignore
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          [ -d app/build/foto ] || exit 0
+          cd app/build/foto
+          git init -q
+          git checkout -q -b foto-layar
+          git add .
+          git -c user.name="Kalkulator HPP" -c user.email="hpp@users.noreply.github.com" commit -qm "Foto layar ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" foto-layar
 
       # Cabang uji/** hanya diuji. Yang terbit hanya cabang main.
       - name: Beri nama file
