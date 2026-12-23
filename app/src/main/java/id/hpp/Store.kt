@@ -15,8 +15,7 @@ object Berkas {
         .put("hitungan", JSONArray(s.hitungan.map { h ->
             JSONObject()
                 .put("id", h.id).put("nama", h.nama).put("hasil", h.hasil).put("satuan", h.satuan)
-                .put("hasilBulan", h.hasilBulan).put("untung", h.untung).put("potongan", h.potongan)
-                .put("hargaCek", h.hargaCek)
+                .put("hasilBulan", h.hasilBulan).put("harga", h.harga)
                 .put("biaya", JSONArray(h.biaya.map { b ->
                     JSONObject()
                         .put("id", b.id).put("nama", b.nama).put("dariBeli", b.dariBeli).put("total", b.total)
@@ -52,8 +51,7 @@ object Berkas {
         hitungan = o.getJSONArray("hitungan").petakan { h ->
             Hitungan(
                 id = h.id(), nama = h.optString("nama"), hasil = h.angka("hasil"), satuan = h.optString("satuan"),
-                hasilBulan = h.angka("hasilBulan"), untung = h.angka("untung"), potongan = h.angka("potongan"),
-                hargaCek = h.angka("hargaCek"),
+                hasilBulan = h.angka("hasilBulan"), harga = h.angka("harga"),
                 biaya = h.optJSONArray("biaya").petakan {
                     Biaya(
                         it.id(), it.optString("nama"), it.optBoolean("dariBeli"), it.angka("total"),
@@ -61,9 +59,18 @@ object Berkas {
                     )
                 },
                 bulanan = h.optJSONArray("bulanan").petakan { BiayaBulanan(it.id(), it.optString("nama"), it.angka("biaya")) },
-            )
+            ).let { x ->
+                if (h.has("harga")) x else x.copy(harga = hargaDariPersen(x, h.angka("hargaCek"), h.angka("untung"), h.angka("potongan")))
+            }
         },
     )
+
+    /** Versi sebelumnya menyimpan persen untung. Pakai harga yang pernah diketik; kalau tidak ada, hitung dari persennya. */
+    private fun hargaDariPersen(h: Hitungan, diketik: Double, untung: Double, potongan: Double): Double = when {
+        diketik > 0 -> diketik
+        untung <= 0 || potongan >= 100 -> 0.0
+        else -> (hitung(h).hpp * (1 + untung / 100) / (1 - potongan / 100)).let { if (it >= 100) Math.round(it).toDouble() else it }
+    }
 
     /** Resep versi 0.1 dipindahkan tanpa mengubah HPP-nya. Susut menjadi satu baris biaya. */
     private fun bacaLama(o: JSONObject): AppState {
@@ -85,11 +92,10 @@ object Berkas {
                 )
                 Hitungan(
                     id = r.id(), nama = r.optString("nama"), hasil = r.angka("hasil"), satuan = r.optString("satuan"),
-                    untung = r.angka("margin"), hargaCek = r.angka("hargaManual"),
                     biaya = dariBahan + biayaSusut + r.optJSONArray("lain").petakan {
                         Biaya(id = it.id(), nama = it.optString("nama"), total = it.angka("biaya"))
                     },
-                )
+                ).let { it.copy(harga = hargaDariPersen(it, r.angka("hargaManual"), r.angka("margin"), 0.0)) }
             },
         )
     }

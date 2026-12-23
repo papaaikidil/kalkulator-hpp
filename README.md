@@ -9,8 +9,8 @@ Bekerja offline, tanpa izin apa pun.
 Rumus:
 
 - HPP per satuan = biaya sekali produksi / jumlah jadi + biaya bulanan / produksi sebulan
-- Harga jual = HPP x (1 + untung%) / (1 - potongan%)
-- Batas impas = biaya satu kali produksi / harga jual bersih, dibulatkan ke atas
+- Untung per satuan = harga jual (diketik sendiri) - HPP
+- Batas impas = biaya satu kali produksi / harga jual, dibulatkan ke atas
 
 Penulisan angka: titik untuk ribuan, koma untuk desimal.
 

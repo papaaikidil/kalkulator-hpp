@@ -7,7 +7,7 @@ import java.nio.file.Files
 
 class HitungTest {
     private val dasar = Hitungan(
-        hasil = 20.0, hasilBulan = 500.0, untung = 50.0,
+        hasil = 20.0, hasilBulan = 500.0, harga = 19500.0,
         biaya = listOf(Biaya(nama = "Bahan", total = 200000.0)),
         bulanan = listOf(BiayaBulanan(nama = "Sewa", biaya = 1500000.0)),
     )
@@ -34,18 +34,20 @@ class HitungTest {
     @Test fun hppHargaDanImpas() {
         val x = hitung(dasar)
         assertEquals(13000.0, x.hpp, 1e-6)
-        assertEquals(19500.0, x.jual.harga, 1e-6)
+        assertEquals(33.333, x.jual.persenJual, 1e-3)
+        assertEquals(130000.0, x.jual.untungProduksi, 1e-6)
         assertEquals(6500.0, x.jual.untung, 1e-6)
         assertEquals(260000.0, x.total, 1e-6)
         assertEquals(14.0, x.jual.impas, 0.0) // 260.000 / 19.500 = 13,3
         assertEquals(x.total, x.baris.sumOf { it.biaya }, 1e-6)
     }
 
-    @Test fun potonganTidakMengurangiUntung() {
-        val x = hitung(dasar.copy(potongan = 10.0))
-        assertEquals(6500.0, x.jual.untung, 1e-6)
-        assertEquals(19500.0 / 0.9, x.jual.harga, 1e-6)
-        assertTrue(hitung(dasar.copy(potongan = 100.0)).potonganSalah)
+    @Test fun hargaBelumDiisiAtauRugi() {
+        val belum = hitung(dasar.copy(harga = 0.0))
+        assertEquals(13000.0, belum.hpp, 1e-6)
+        assertEquals(0.0, belum.jual.untung, 0.0)
+        assertEquals(0.0, belum.jual.impas, 0.0)
+        assertEquals(-1000.0, hitung(dasar.copy(harga = 12000.0)).jual.untung, 1e-6)
     }
 
     @Test fun kasusTepi() {
@@ -53,8 +55,8 @@ class HitungTest {
         assertEquals(0.0, kosong.hpp, 0.0)
         assertTrue(kosong.kurangHasil)
         assertTrue(hitung(dasar.copy(hasilBulan = 0.0)).kurangHasilBulan)
-        assertEquals(20.0, hitung(dasar.copy(untung = 0.0)).jual.impas, 0.0)
-        val rugi = jualDi(12000.0, 13000.0, 260000.0, 20.0, 0.0)
+        assertEquals(20.0, hitung(dasar.copy(harga = 13000.0)).jual.impas, 0.0)
+        val rugi = jualDi(12000.0, 13000.0, 260000.0, 20.0)
         assertEquals(0.0, rugi.impas, 0.0)
         assertEquals(3000.0, Biaya(dariBeli = true, beliJumlah = 1000.0, beliHarga = 60000.0, pakai = 50.0).nilai, 1e-9)
     }
@@ -66,8 +68,12 @@ class HitungTest {
     @Test fun dataLamaPindahDenganHppSama() {
         val h = Berkas.baca(lama).hitungan.single()
         assertEquals((90000 * 1.05 + 10000) / 20, hitung(h).hpp, 1e-9)
-        assertEquals(50.0, h.untung, 0.0)
-        assertEquals(15000.0, h.hargaCek, 0.0)
+        assertEquals(15000.0, h.harga, 0.0)
+        // Tanpa harga yang diketik, harga dari persen lama dipertahankan: 5.225 x 1,5.
+        assertEquals(7838.0, Berkas.baca(lama.replace("15000", "0")).hitungan.single().harga, 0.0)
+        val v2 = """{"versi":2,"hitungan":[{"id":"a","hasil":10,"untung":50,"potongan":0,"hargaCek":0,"biaya":[{"id":"b","total":100000}]}]}"""
+        assertEquals(15000.0, Berkas.baca(v2).hitungan.single().harga, 0.0)
+        assertEquals(0.0, Berkas.baca(v2.replace("50,", "0,")).hitungan.single().harga, 0.0)
     }
 
     @Test fun simpanMuatDanBerkasRusak() {

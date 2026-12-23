@@ -56,6 +56,21 @@ class LayarTest {
         foto("hp-5-ketik")
     }
 
+    /** HP sempit, isi seperti pemakaian sungguhan: 2,9 kg dengan biaya Rp1.058.000. */
+    @Test @Config(qualifiers = "w360dp-h760dp-xhdpi")
+    fun hargaJualDiketik() {
+        val vm = buka()
+        rule.runOnIdle {
+            vm.kosongkan(); vm.baru()
+            vm.ubah(vm.state.aktif) { it.copy(hasil = 2.9, satuan = "kg", biaya = listOf(Biaya("b", "Bahan", total = 1058000.0))) }
+        }
+        val daftar = rule.onAllNodes(hasScrollToNodeAction()).onFirst()
+        daftar.performScrollToNode(hasText("Harga jual per kg"))
+        rule.onNode(hasText("Harga jual per kg") and hasSetTextAction()).performTextInput("500.000")
+        rule.runOnIdle { assertEquals(500000.0, vm.state.hitungan[0].harga, 0.0) }
+        foto("hp-6-harga")
+    }
+
     @Test @Config(qualifiers = "w1000dp-h700dp-xhdpi")
     fun tablet() {
         buka()

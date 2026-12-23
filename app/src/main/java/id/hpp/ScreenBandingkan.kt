@@ -63,15 +63,17 @@ private fun Tabel(daftar: List<Hitungan>) {
         val hasil = daftar.map { hitung(it) }
         val satuanSama = daftar.map { it.unit.trim().lowercase() }.distinct().size == 1
         // Yang belum terisi tidak ikut dinilai, supaya HPP Rp0 tidak dianggap paling murah.
-        val sah = hasil.filter { it.hpp > 0 && !it.potonganSalah && !it.kurangHasilBulan }
+        val sah = hasil.filter { it.hpp > 0 && !it.kurangHasilBulan }
         val bisaDinilai = satuanSama && sah.size > 1
 
-        fun terbaik(nilai: (Hasil) -> Double, kecil: Boolean): (Hasil) -> Boolean {
-            if (!bisaDinilai) return { false }
+        val terjual = sah.filter { it.jual.harga > 0 }
+
+        fun terbaik(sah: List<Hasil>, nilai: (Hasil) -> Double, kecil: Boolean): (Hasil) -> Boolean {
+            if (!satuanSama || sah.size < 2) return { false }
             val t = if (kecil) sah.minOf(nilai) else sah.maxOf(nilai)
             return if (sah.all { nilai(it) == t }) ({ false }) else ({ it in sah && nilai(it) == t })
         }
-        val hppTerbaik = terbaik({ it.hpp }, kecil = true)
+        val hppTerbaik = terbaik(sah, { it.hpp }, kecil = true)
 
         if (bisaDinilai) {
             val murah = sah.minOf { it.hpp }
@@ -91,12 +93,12 @@ private fun Tabel(daftar: List<Hitungan>) {
         val geser = rememberScrollState()
         BarisTabel("", daftar.map { it.judul to false }, geser, kepala = true)
         BarisTabel("HPP", hasil.map { rp(it.hpp) to hppTerbaik(it) }, geser)
-        BarisTabel("Harga jual", hasil.map { rp(it.jual.harga) to false }, geser)
-        val untung = terbaik({ it.jual.untung }, kecil = false)
-        BarisTabel("Untung per satuan", hasil.map { rp(it.jual.untung) to untung(it) }, geser)
-        val persen = terbaik({ it.jual.persenJual }, kecil = false)
-        BarisTabel("Untung dari harga jual", hasil.map { pct(it.jual.persenJual) to persen(it) }, geser)
-        BarisTabel("Untung sekali produksi", hasil.map { rp(it.jual.untungProduksi) to false }, geser)
+        BarisTabel("Harga jual", hasil.map { it.jika(it.jual.harga) to false }, geser)
+        val untung = terbaik(terjual, { it.jual.untung }, kecil = false)
+        BarisTabel("Untung per satuan", hasil.map { it.jika(it.jual.untung) to untung(it) }, geser)
+        val persen = terbaik(terjual, { it.jual.persenJual }, kecil = false)
+        BarisTabel("Untung dari harga jual", hasil.map { (if (it.jual.harga > 0) pct(it.jual.persenJual) else "-") to persen(it) }, geser)
+        BarisTabel("Untung sekali produksi", hasil.map { it.jika(it.jual.untungProduksi) to false }, geser)
         BarisTabel(
             "Batas impas",
             hasil.mapIndexed { i, x -> (if (x.jual.impas > 0) "${fmtNum(x.jual.impas)} dari ${fmtNum(x.qty)} ${daftar[i].unit}" else "-") to false },
@@ -104,6 +106,9 @@ private fun Tabel(daftar: List<Hitungan>) {
         )
     }
 }
+
+/** Harga jual belum diisi: tampilkan tanda hubung, bukan Rp0. */
+private fun Hasil.jika(v: Double): String = if (jual.harga > 0) rp(v) else "-"
 
 /** Kolom label diam, kolom nilai digeser bersama. */
 @Composable

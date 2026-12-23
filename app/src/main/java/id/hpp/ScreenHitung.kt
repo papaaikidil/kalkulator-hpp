@@ -300,7 +300,7 @@ private fun Ringkas(h: Hitungan, x: Hasil, onKlik: () -> Unit) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text("Harga jual", style = MaterialTheme.typography.labelMedium)
-                Text(rp(x.jual.harga), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (h.harga > 0) rp(h.harga) else "Belum diisi", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -311,7 +311,6 @@ private fun Hasilnya(vm: HppViewModel, h: Hitungan, x: Hasil) {
     KartuHpp(h, x)
     KartuJual(vm, h, x)
     KartuImpas(h, x)
-    KartuCekHarga(vm, h, x)
     KartuRincian(x)
 }
 
@@ -348,20 +347,20 @@ private fun KartuHpp(h: Hitungan, x: Hasil) {
 private fun KartuJual(vm: HppViewModel, h: Hitungan, x: Hasil) {
     Panel {
         Judul("Harga jual")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            NumInput("Untung dari HPP", h.untung, { v -> vm.ubah(h.id) { it.copy(untung = v) } }, Modifier.weight(1f), "%")
-            NumInput("Potongan jual", h.potongan, { v -> vm.ubah(h.id) { it.copy(potongan = v) } }, Modifier.weight(1f), "%")
+        UangInput("Harga jual per ${h.unit}", h.harga, { v -> vm.ubah(h.id) { it.copy(harga = v) } })
+        when {
+            h.harga <= 0 -> Catatan("Ketik harga jual untuk melihat untungnya.")
+            x.hpp <= 0 -> Catatan("Isi dulu biaya dan jumlah jadi.")
+            x.jual.untung < -1e-6 -> Catatan(
+                "Rugi ${rp(-x.jual.untung)} per ${h.unit}. Harga ini di bawah HPP.",
+                salah = true,
+            )
+            else -> {
+                KeyValueRow("Untung per ${h.unit}", rp(x.jual.untung))
+                KeyValueRow("Untung dari harga jual", pct(x.jual.persenJual), strong = true)
+                KeyValueRow("Untung sekali produksi", rp(x.jual.untungProduksi))
+            }
         }
-        Catatan("Potongan untuk biaya marketplace atau komisi. Kosongkan kalau tidak ada.")
-        if (x.potonganSalah) {
-            Catatan("Potongan harus di bawah 100%.", salah = true)
-            return@Panel
-        }
-        Text(rp(x.jual.harga), fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-        if (x.jual.potongan > 0) KeyValueRow("Potongan per ${h.unit}", rp(x.jual.potongan))
-        KeyValueRow("Untung per ${h.unit}", rp(x.jual.untung))
-        KeyValueRow("Untung dari harga jual", pct(x.jual.persenJual))
-        KeyValueRow("Untung sekali produksi", rp(x.jual.untungProduksi), strong = true)
     }
 }
 
@@ -370,29 +369,13 @@ private fun KartuImpas(h: Hitungan, x: Hasil) {
     Panel {
         Judul("Batas impas")
         if (x.jual.impas <= 0) {
-            Catatan("Isi biaya dan jumlah jadi untuk melihat batas impas.")
+            Catatan(
+                if (x.jual.untung < 0) "Tidak tercapai, karena harga jual di bawah HPP."
+                else "Isi biaya, jumlah jadi, dan harga jual untuk melihat batas impas.",
+            )
         } else {
             Text("${fmtNum(x.jual.impas)} ${h.unit}", fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
             Catatan("Dari ${fmtNum(x.qty)} ${h.unit} sekali produksi, biaya ${rp(x.total)} kembali setelah laku sebanyak ini.")
-        }
-    }
-}
-
-/** Bandingkan dengan harga yang benar-benar dipakai di lapangan. */
-@Composable
-private fun KartuCekHarga(vm: HppViewModel, h: Hitungan, x: Hasil) {
-    Panel {
-        Judul("Cek harga lain (opsional)")
-        UangInput("Kalau dijual seharga", h.hargaCek, { v -> vm.ubah(h.id) { it.copy(hargaCek = v) } })
-        if (h.hargaCek > 0 && x.hpp > 0 && !x.potonganSalah) {
-            val j = jualDi(h.hargaCek, x.hpp, x.total, x.qty, h.potongan)
-            if (j.untung < -1e-6) {
-                Catatan("Rugi ${rp(-j.untung)} per ${h.unit}. Harga ini tidak menutup HPP.", salah = true)
-            } else {
-                KeyValueRow("Untung per ${h.unit}", rp(j.untung))
-                KeyValueRow("Untung dari HPP", pct(j.persenHpp), strong = true)
-                KeyValueRow("Batas impas", "${fmtNum(j.impas)} ${h.unit}")
-            }
         }
     }
 }

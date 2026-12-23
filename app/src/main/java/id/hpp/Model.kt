@@ -40,9 +40,8 @@ data class Hitungan(
     val hasil: Double = 0.0,
     val satuan: String = "pcs",
     val hasilBulan: Double = 0.0,
-    val untung: Double = 0.0,
-    val potongan: Double = 0.0,
-    val hargaCek: Double = 0.0,
+    /** Harga jual per satuan, diketik sendiri. 0 = belum diisi. */
+    val harga: Double = 0.0,
     val biaya: List<Biaya> = emptyList(),
     val bulanan: List<BiayaBulanan> = emptyList(),
 ) {
@@ -66,9 +65,8 @@ data class Baris(val nama: String, val detail: String, val biaya: Double)
 /** Hasil bila produk dijual di harga tertentu. */
 data class Jual(
     val harga: Double,
-    val potongan: Double,
     val untung: Double,
-    val persenHpp: Double,
+    /** Untung dibagi harga jual. */
     val persenJual: Double,
     val untungProduksi: Double,
     /** Batas impas: berapa yang harus laku supaya biaya sekali produksi kembali. 0 = tidak tercapai. */
@@ -85,7 +83,6 @@ data class Hasil(
     val baris: List<Baris>,
     val kurangHasil: Boolean,
     val kurangHasilBulan: Boolean,
-    val potonganSalah: Boolean,
 )
 
 fun hitung(h: Hitungan): Hasil {
@@ -113,42 +110,30 @@ fun hitung(h: Hitungan): Hasil {
         )
     }
 
-    val potonganSalah = h.potongan >= 100
-    val harga = if (potonganSalah) 0.0 else hpp * (1 + h.untung / 100) / (1 - h.potongan / 100)
     return Hasil(
         produksiUnit, bulananUnit, hpp, total, qty,
-        jualDi(harga, hpp, total, qty, h.potongan), baris,
+        jualDi(h.harga, hpp, total, qty), baris,
         kurangHasil = qty <= 0,
         kurangHasilBulan = bulanan > 0 && h.hasilBulan <= 0,
-        potonganSalah = potonganSalah,
     )
 }
 
-fun jualDi(harga: Double, hpp: Double, total: Double, qty: Double, persenPotongan: Double): Jual {
-    val potongan = harga * persenPotongan / 100
-    val bersih = harga - potongan
-    val untung = bersih - hpp
+fun jualDi(harga: Double, hpp: Double, total: Double, qty: Double): Jual {
+    if (harga <= 0) return Jual(0.0, 0.0, 0.0, 0.0, 0.0)
+    val untung = harga - hpp
     // Batas impas hanya ada kalau penjualan sekali produksi bisa menutup biayanya.
-    val tercapai = bersih > 0 && qty > 0 && total > 0 && untung >= -1e-6
+    val tercapai = qty > 0 && total > 0 && untung >= -1e-6
     // Hasil pecahan (mis. 2,5 kg) dibulatkan ke atas per 0,1; selain itu per satuan utuh.
     val langkah = if (qty % 1.0 != 0.0) 10.0 else 1.0
-    val impas = if (tercapai) minOf(ceil(total / bersih * langkah - 1e-6) / langkah, qty) else 0.0
-    return Jual(
-        harga = harga,
-        potongan = potongan,
-        untung = untung,
-        persenHpp = if (hpp > 0) untung / hpp * 100 else 0.0,
-        persenJual = if (harga > 0) untung / harga * 100 else 0.0,
-        untungProduksi = untung * qty,
-        impas = impas,
-    )
+    val impas = if (tercapai) minOf(ceil(total / harga * langkah - 1e-6) / langkah, qty) else 0.0
+    return Jual(harga, untung, untung / harga * 100, untung * qty, impas)
 }
 
 /** Data contoh supaya layar tidak kosong. Harga hanya ilustrasi. */
 fun contohState(): AppState {
     val a = Hitungan(
         id = "c1", nama = "HPP 1: kemasan plastik", hasil = 50.0, satuan = "bungkus",
-        hasilBulan = 600.0, untung = 50.0,
+        hasilBulan = 600.0, harga = 7500.0,
         biaya = listOf(
             Biaya("a1", "Singkong", true, 0.0, 1.0, 5000.0, "kg", 10.0),
             Biaya("a2", "Minyak goreng", true, 0.0, 2.0, 38000.0, "liter", 3.0),
@@ -158,7 +143,7 @@ fun contohState(): AppState {
         bulanan = listOf(BiayaBulanan("t1", "Sewa tempat", 600000.0)),
     )
     val b = a.copy(
-        id = "c2", nama = "HPP 2: kemasan berdiri",
+        id = "c2", nama = "HPP 2: kemasan berdiri", harga = 9000.0,
         biaya = a.biaya.map {
             if (it.id == "a3") it.copy(nama = "Kemasan berdiri", beliHarga = 120000.0) else it
         },
