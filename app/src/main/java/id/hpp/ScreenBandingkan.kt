@@ -87,15 +87,15 @@ private fun Tabel(daftar: List<Hitungan>) {
         if (sah.size < hasil.size) Catatan("Ada hitungan yang belum lengkap, jadi tidak ikut dinilai.")
 
         val geser = rememberScrollState()
-        Baris("", daftar.map { it.judul to false }, geser, kepala = true)
-        Baris("HPP", hasil.map { rp(it.hpp) to hppTerbaik(it) }, geser)
-        Baris("Harga jual", hasil.map { rp(it.jual.harga) to false }, geser)
+        BarisTabel("", daftar.map { it.judul to false }, geser, kepala = true)
+        BarisTabel("HPP", hasil.map { rp(it.hpp) to hppTerbaik(it) }, geser)
+        BarisTabel("Harga jual", hasil.map { rp(it.jual.harga) to false }, geser)
         val untung = terbaik({ it.jual.untung }, kecil = false)
-        Baris("Untung per satuan", hasil.map { rp(it.jual.untung) to untung(it) }, geser)
+        BarisTabel("Untung per satuan", hasil.map { rp(it.jual.untung) to untung(it) }, geser)
         val persen = terbaik({ it.jual.persenJual }, kecil = false)
-        Baris("Untung dari harga jual", hasil.map { pct(it.jual.persenJual) to persen(it) }, geser)
-        Baris("Untung sekali produksi", hasil.map { rp(it.jual.untungProduksi) to false }, geser)
-        Baris(
+        BarisTabel("Untung dari harga jual", hasil.map { pct(it.jual.persenJual) to persen(it) }, geser)
+        BarisTabel("Untung sekali produksi", hasil.map { rp(it.jual.untungProduksi) to false }, geser)
+        BarisTabel(
             "Batas impas",
             hasil.mapIndexed { i, x -> (if (x.jual.impas > 0) "${fmtNum(x.jual.impas)} dari ${fmtNum(x.qty)} ${daftar[i].unit}" else "-") to false },
             geser,
@@ -105,7 +105,7 @@ private fun Tabel(daftar: List<Hitungan>) {
 
 /** Kolom label diam, kolom nilai digeser bersama. */
 @Composable
-private fun Baris(label: String, sel: List<Pair<String, Boolean>>, geser: androidx.compose.foundation.ScrollState, kepala: Boolean = false) {
+private fun BarisTabel(label: String, sel: List<Pair<String, Boolean>>, geser: androidx.compose.foundation.ScrollState, kepala: Boolean = false) {
     Column {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
