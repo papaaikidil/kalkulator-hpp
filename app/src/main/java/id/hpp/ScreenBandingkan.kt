@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 
-private val LebarLabel = 108.dp
-private val LebarKolom = 116.dp
+private val LebarLabel = 96.dp
+private val KolomMin = 98.dp
+private val KolomMaks = 180.dp
 
 @Composable
 fun BandingkanScreen(vm: HppViewModel, onHitung: () -> Unit) {
@@ -114,11 +116,14 @@ private fun BarisTabel(label: String, sel: List<Pair<String, Boolean>>, geser: a
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(Modifier.weight(1f).horizontalScroll(geser)) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+              // Kolom dibagi rata selama muat; kalau terlalu banyak, tabel digeser ke samping.
+              val lebar = (maxWidth / sel.size).coerceIn(KolomMin, KolomMaks)
+              Row(Modifier.horizontalScroll(geser)) {
                 sel.forEach { (teks, unggul) ->
                     Text(
                         teks,
-                        Modifier.width(LebarKolom).padding(start = 8.dp),
+                        Modifier.width(lebar).padding(start = 8.dp),
                         style = if (kepala) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
                         fontWeight = if (unggul || kepala) FontWeight.Bold else FontWeight.Normal,
                         color = if (unggul) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -127,6 +132,7 @@ private fun BarisTabel(label: String, sel: List<Pair<String, Boolean>>, geser: a
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+              }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
