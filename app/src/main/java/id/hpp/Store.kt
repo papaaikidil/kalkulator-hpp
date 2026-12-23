@@ -1,92 +1,138 @@
 package id.hpp
 
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 
-/** Simpan data ke satu berkas JSON di penyimpanan aplikasi. Tidak ada yang dikirim ke internet. */
-object Store {
-    private const val NAME = "hpp.json"
+/** Ubah data ke teks JSON dan sebaliknya. Berkas versi 0.1 (bahan + resep) ikut terbaca. */
+object Berkas {
+    fun tulis(s: AppState): String = JSONObject()
+        .put("versi", 2)
+        .put("contoh", s.contoh)
+        .put("aktif", s.aktif)
+        .put("sembunyi", JSONArray(s.sembunyi.toList()))
+        .put("hitungan", JSONArray(s.hitungan.map { h ->
+            JSONObject()
+                .put("id", h.id).put("nama", h.nama).put("hasil", h.hasil).put("satuan", h.satuan)
+                .put("hasilBulan", h.hasilBulan).put("untung", h.untung).put("potongan", h.potongan)
+                .put("hargaCek", h.hargaCek)
+                .put("biaya", JSONArray(h.biaya.map { b ->
+                    JSONObject()
+                        .put("id", b.id).put("nama", b.nama).put("dariBeli", b.dariBeli).put("total", b.total)
+                        .put("beliJumlah", b.beliJumlah).put("beliHarga", b.beliHarga)
+                        .put("satuan", b.satuan).put("pakai", b.pakai)
+                }))
+                .put("bulanan", JSONArray(h.bulanan.map { b ->
+                    JSONObject().put("id", b.id).put("nama", b.nama).put("biaya", b.biaya)
+                }))
+        }))
+        .toString()
 
-    fun load(c: Context): AppState? = try {
-        val f = File(c.filesDir, NAME)
-        if (f.exists()) fromJson(JSONObject(f.readText())) else null
-    } catch (e: Exception) {
-        null
-    }
-
-    fun save(c: Context, s: AppState) {
-        try {
-            val tmp = File(c.filesDir, "$NAME.tmp")
-            tmp.writeText(toJson(s).toString())
-            val dst = File(c.filesDir, NAME)
-            if (!tmp.renameTo(dst)) {
-                dst.delete()
-                tmp.renameTo(dst)
-            }
-        } catch (e: Exception) {
-            // Gagal menyimpan tidak boleh menutup aplikasi.
+    /** Melempar kesalahan bila isinya bukan data Kalkulator HPP. */
+    fun baca(teks: String): AppState {
+        val o = JSONObject(teks)
+        return when {
+            o.has("hitungan") -> bacaBaru(o)
+            o.has("resep") -> bacaLama(o)
+            else -> throw IllegalArgumentException("Bukan data Kalkulator HPP")
         }
     }
 
-    private fun <T> JSONArray?.mapObjs(f: (JSONObject) -> T): List<T> {
-        val a = this ?: return emptyList()
-        val out = ArrayList<T>()
-        for (i in 0 until a.length()) out.add(f(a.getJSONObject(i)))
-        return out
-    }
+    private fun <T> JSONArray?.petakan(f: (JSONObject) -> T): List<T> =
+        if (this == null) emptyList() else (0 until length()).map { f(getJSONObject(it)) }
 
-    private fun fromJson(o: JSONObject): AppState = AppState(
-        sample = o.optBoolean("sample", false),
-        aktif = o.optString("aktif", ""),
-        banding = o.optString("banding", ""),
-        bahan = o.optJSONArray("bahan").mapObjs {
-            Bahan(it.optString("id"), it.optString("nama"), it.optString("satuan"), it.optDouble("harga", 0.0))
-        },
-        resep = o.optJSONArray("resep").mapObjs { r ->
-            Resep(
-                id = r.optString("id"),
-                nama = r.optString("nama"),
-                hasil = r.optDouble("hasil", 0.0),
-                satuan = r.optString("satuan"),
-                susut = r.optDouble("susut", 0.0),
-                margin = r.optDouble("margin", 0.0),
-                hargaManual = r.optDouble("hargaManual", 0.0),
-                items = r.optJSONArray("items").mapObjs {
-                    ItemResep(it.optString("id"), it.optString("bahanId"), it.optDouble("qty", 0.0))
+    private fun JSONObject.id() = optString("id").ifBlank { newId() }
+    private fun JSONObject.angka(k: String) = optDouble(k, 0.0).let { if (it.isNaN() || it.isInfinite()) 0.0 else it }
+
+    private fun bacaBaru(o: JSONObject) = AppState(
+        contoh = o.optBoolean("contoh"),
+        aktif = o.optString("aktif"),
+        sembunyi = o.optJSONArray("sembunyi")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }.orEmpty(),
+        hitungan = o.getJSONArray("hitungan").petakan { h ->
+            Hitungan(
+                id = h.id(), nama = h.optString("nama"), hasil = h.angka("hasil"), satuan = h.optString("satuan"),
+                hasilBulan = h.angka("hasilBulan"), untung = h.angka("untung"), potongan = h.angka("potongan"),
+                hargaCek = h.angka("hargaCek"),
+                biaya = h.optJSONArray("biaya").petakan {
+                    Biaya(
+                        it.id(), it.optString("nama"), it.optBoolean("dariBeli"), it.angka("total"),
+                        it.angka("beliJumlah"), it.angka("beliHarga"), it.optString("satuan"), it.angka("pakai"),
+                    )
                 },
-                lain = r.optJSONArray("lain").mapObjs {
-                    BiayaLain(it.optString("id"), it.optString("nama"), it.optDouble("biaya", 0.0))
-                },
+                bulanan = h.optJSONArray("bulanan").petakan { BiayaBulanan(it.id(), it.optString("nama"), it.angka("biaya")) },
             )
         },
     )
 
-    private fun toJson(s: AppState): JSONObject {
-        val o = JSONObject()
-        o.put("sample", s.sample)
-        o.put("aktif", s.aktif)
-        o.put("banding", s.banding)
-        val bahan = JSONArray()
-        for (b in s.bahan) {
-            bahan.put(JSONObject().put("id", b.id).put("nama", b.nama).put("satuan", b.satuan).put("harga", b.harga))
-        }
-        o.put("bahan", bahan)
-        val resep = JSONArray()
-        for (r in s.resep) {
-            val items = JSONArray()
-            for (i in r.items) items.put(JSONObject().put("id", i.id).put("bahanId", i.bahanId).put("qty", i.qty))
-            val lain = JSONArray()
-            for (l in r.lain) lain.put(JSONObject().put("id", l.id).put("nama", l.nama).put("biaya", l.biaya))
-            resep.put(
-                JSONObject()
-                    .put("id", r.id).put("nama", r.nama).put("hasil", r.hasil).put("satuan", r.satuan)
-                    .put("susut", r.susut).put("margin", r.margin).put("hargaManual", r.hargaManual)
-                    .put("items", items).put("lain", lain)
-            )
-        }
-        o.put("resep", resep)
-        return o
+    /** Resep versi 0.1 dipindahkan tanpa mengubah HPP-nya. Susut menjadi satu baris biaya. */
+    private fun bacaLama(o: JSONObject): AppState {
+        val bahan = o.optJSONArray("bahan").petakan { it }.associateBy { it.optString("id") }
+        return AppState(
+            contoh = o.optBoolean("sample"),
+            aktif = o.optString("aktif"),
+            hitungan = o.getJSONArray("resep").petakan { r ->
+                val dariBahan = r.optJSONArray("items").petakan { it }.mapNotNull { i ->
+                    val b = bahan[i.optString("bahanId")] ?: return@mapNotNull null
+                    Biaya(
+                        id = i.id(), nama = b.optString("nama"), dariBeli = true, beliJumlah = 1.0,
+                        beliHarga = b.angka("harga"), satuan = b.optString("satuan"), pakai = i.angka("qty"),
+                    )
+                }
+                val susut = r.angka("susut")
+                val biayaSusut = if (susut <= 0) emptyList() else listOf(
+                    Biaya(nama = "Susut bahan ${fmtNum(susut)}%", total = dariBahan.sumOf { it.nilai } * susut / 100),
+                )
+                Hitungan(
+                    id = r.id(), nama = r.optString("nama"), hasil = r.angka("hasil"), satuan = r.optString("satuan"),
+                    untung = r.angka("margin"), hargaCek = r.angka("hargaManual"),
+                    biaya = dariBahan + biayaSusut + r.optJSONArray("lain").petakan {
+                        Biaya(id = it.id(), nama = it.optString("nama"), total = it.angka("biaya"))
+                    },
+                )
+            },
+        )
     }
+}
+
+data class Muatan(val state: AppState?, val pesan: String? = null)
+
+/**
+ * Simpan data ke penyimpanan aplikasi. Tidak ada yang dikirim ke internet.
+ * Berkas yang gagal dibaca tidak pernah ditimpa: berkas itu disisihkan, lalu salinan sebelumnya dipakai.
+ */
+class Store(private val dir: File) {
+    private val utama = File(dir, "hpp.json")
+    private val salinan = File(dir, "hpp.bak.json")
+    private val lama = File(dir, "hpp-versi-0.1.json")
+
+    @Synchronized
+    fun muat(): Muatan {
+        if (utama.exists()) {
+            val teks = runCatching { utama.readText() }.getOrNull()
+            val s = teks?.let { runCatching { Berkas.baca(it) }.getOrNull() }
+            if (s != null) {
+                if (!JSONObject(teks).has("hitungan") && !lama.exists()) runCatching { utama.copyTo(lama) }
+                return Muatan(s)
+            }
+            utama.renameTo(File(dir, "hpp-rusak-${System.currentTimeMillis()}.json"))
+        } else if (!salinan.exists()) {
+            return Muatan(null)
+        }
+        val s = runCatching { Berkas.baca(salinan.readText()) }.getOrNull()
+        return if (s != null) Muatan(s, "Data terakhir gagal dibaca, jadi salinan sebelumnya yang dibuka. Periksa lagi perubahan terakhir Anda.")
+        else Muatan(AppState(), "Data tersimpan gagal dibaca. Berkasnya disisihkan, tidak dihapus. Kalau punya cadangan, buka lewat menu titik tiga.")
+    }
+
+    /** Mengembalikan false bila gagal, supaya pengguna bisa diberi tahu. */
+    @Synchronized
+    fun simpan(s: AppState): Boolean = runCatching {
+        val tmp = File(dir, "hpp.tmp")
+        FileOutputStream(tmp).use {
+            it.write(Berkas.tulis(s).toByteArray())
+            it.fd.sync()
+        }
+        if (utama.exists()) utama.copyTo(salinan, overwrite = true)
+        check(tmp.renameTo(utama))
+    }.isSuccess
 }

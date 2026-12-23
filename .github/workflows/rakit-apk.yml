@@ -2,7 +2,7 @@ name: Rakit APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "uji/**"]
   workflow_dispatch:
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - name: Rakit aplikasi
         run: |
           set -o pipefail
-          gradle :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
 
       # Bila gagal, catatan kesalahan disimpan di cabang build-log supaya mudah dibaca.
       - name: Simpan catatan kesalahan
@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p /tmp/buildlog
           cp build.log /tmp/buildlog/build.log || true
-          grep -nE "^e: |^w: .*error|What went wrong|Could not|error:" build.log > /tmp/buildlog/errors.txt || true
+          grep -nE "^e: |^w: .*error|What went wrong|FAILED|Could not|error:" build.log > /tmp/buildlog/errors.txt || true
           cd /tmp/buildlog
           git init -q
           git checkout -q -b build-log
@@ -43,16 +43,27 @@ jobs:
           git -c user.name="Kalkulator HPP" -c user.email="hpp@users.noreply.github.com" commit -qm "Catatan rakitan ${{ github.run_number }}"
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" build-log
 
+      - name: Simpan foto layar hasil uji
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foto-layar
+          path: app/build/foto
+          if-no-files-found: ignore
+
+      # Cabang uji/** hanya diuji. Yang terbit hanya cabang main.
       - name: Beri nama file
-        run: cp app/build/outputs/apk/release/app-release.apk "KalkulatorHPP-0.1.${{ github.run_number }}.apk"
+        if: github.ref == 'refs/heads/main'
+        run: cp app/build/outputs/apk/release/app-release.apk "KalkulatorHPP-0.2.${{ github.run_number }}.apk"
 
       - name: Terbitkan di Releases
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Kalkulator HPP 0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
+          name: Kalkulator HPP 0.2.${{ github.run_number }}
           body: |
-            Unduh file **KalkulatorHPP-0.1.${{ github.run_number }}.apk** di bawah ini dari tablet atau HP, lalu buka untuk memasang.
+            Unduh file **KalkulatorHPP-0.2.${{ github.run_number }}.apk** di bawah ini dari tablet atau HP, lalu buka untuk memasang.
             Versi baru bisa langsung dipasang menimpa versi lama; data tetap aman.
-          files: KalkulatorHPP-0.1.${{ github.run_number }}.apk
+          files: KalkulatorHPP-0.2.${{ github.run_number }}.apk
           make_latest: true

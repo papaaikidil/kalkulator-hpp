@@ -1,166 +1,167 @@
 package id.hpp
 
-import java.text.NumberFormat
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.ceil
 
 fun newId(): String = UUID.randomUUID().toString().take(8)
 
-data class Bahan(
+/**
+ * Biaya sekali produksi. Bisa diisi totalnya langsung, atau dihitung dari harga beli:
+ * beli 1.000 ml Rp60.000, dipakai 50 ml.
+ */
+data class Biaya(
     val id: String = newId(),
     val nama: String = "",
-    val satuan: String = "ml",
-    val harga: Double = 0.0,
-)
+    val dariBeli: Boolean = false,
+    val total: Double = 0.0,
+    val beliJumlah: Double = 0.0,
+    val beliHarga: Double = 0.0,
+    val satuan: String = "",
+    val pakai: Double = 0.0,
+) {
+    val nilai: Double
+        get() = when {
+            !dariBeli -> total
+            beliJumlah > 0 -> beliHarga / beliJumlah * pakai
+            else -> 0.0
+        }
+}
 
-data class ItemResep(
-    val id: String = newId(),
-    val bahanId: String = "",
-    val qty: Double = 0.0,
-)
-
-data class BiayaLain(
+/** Biaya tetap yang keluar setiap bulan: sewa, gaji, listrik. */
+data class BiayaBulanan(
     val id: String = newId(),
     val nama: String = "",
     val biaya: Double = 0.0,
 )
 
-data class Resep(
+data class Hitungan(
     val id: String = newId(),
-    val nama: String = "Resep baru",
-    val hasil: Double = 10.0,
-    val satuan: String = "botol",
-    val susut: Double = 5.0,
-    val margin: Double = 50.0,
-    val hargaManual: Double = 0.0,
-    val items: List<ItemResep> = emptyList(),
-    val lain: List<BiayaLain> = emptyList(),
-)
+    val nama: String = "",
+    val hasil: Double = 0.0,
+    val satuan: String = "pcs",
+    val hasilBulan: Double = 0.0,
+    val untung: Double = 0.0,
+    val potongan: Double = 0.0,
+    val hargaCek: Double = 0.0,
+    val biaya: List<Biaya> = emptyList(),
+    val bulanan: List<BiayaBulanan> = emptyList(),
+) {
+    val unit: String get() = satuan.ifBlank { "unit" }
+    val judul: String get() = nama.ifBlank { "Tanpa nama" }
+}
 
 data class AppState(
-    val sample: Boolean = false,
+    val contoh: Boolean = false,
     val aktif: String = "",
-    val banding: String = "",
-    val bahan: List<Bahan> = emptyList(),
-    val resep: List<Resep> = emptyList(),
-)
+    /** Hitungan yang tidak ikut dibandingkan. */
+    val sembunyi: Set<String> = emptySet(),
+    val hitungan: List<Hitungan> = emptyList(),
+) {
+    val terpilih: Hitungan? get() = hitungan.firstOrNull { it.id == aktif } ?: hitungan.firstOrNull()
+}
 
-enum class Kelompok { Bahan, Susut, Lain }
+/** Satu baris biaya dalam sekali produksi, dengan namanya sendiri. */
+data class Baris(val nama: String, val detail: String, val biaya: Double)
 
-/** Satu baris biaya dengan namanya sendiri, supaya tidak ada biaya yang digabung. */
-data class BarisBiaya(
-    val kelompok: Kelompok,
-    val nama: String,
-    val detail: String,
-    val biaya: Double,
+/** Hasil bila produk dijual di harga tertentu. */
+data class Jual(
+    val harga: Double,
+    val potongan: Double,
+    val untung: Double,
+    val persenHpp: Double,
+    val persenJual: Double,
+    val untungProduksi: Double,
+    /** Batas impas: berapa yang harus laku supaya biaya sekali produksi kembali. 0 = tidak tercapai. */
+    val impas: Double,
 )
 
 data class Hasil(
-    val bahan: Double,
-    val susut: Double,
-    val lain: Double,
+    val produksiUnit: Double,
+    val bulananUnit: Double,
+    val hpp: Double,
     val total: Double,
     val qty: Double,
-    val hpp: Double,
-    val harga: Double,
-    val untung: Double,
-    val bep: Int,
-    val untungBatch: Double,
-    val baris: List<BarisBiaya>,
+    val jual: Jual,
+    val baris: List<Baris>,
+    val kurangHasil: Boolean,
+    val kurangHasilBulan: Boolean,
+    val potonganSalah: Boolean,
 )
 
-/** Hitung HPP satu batch. Margin dihitung dari HPP (markup), susut dari biaya bahan. */
-fun hitung(r: Resep, bahan: List<Bahan>): Hasil {
-    val map = bahan.associateBy { it.id }
-    val baris = ArrayList<BarisBiaya>()
-    var biayaBahan = 0.0
-    for (item in r.items) {
-        val b = map[item.bahanId] ?: continue
-        val biaya = item.qty * b.harga
-        biayaBahan += biaya
-        baris.add(
-            BarisBiaya(Kelompok.Bahan, b.nama.ifBlank { "Bahan tanpa nama" }, "${fmtNum(item.qty)} ${b.satuan}".trim(), biaya)
+fun hitung(h: Hitungan): Hasil {
+    val qty = maxOf(h.hasil, 0.0)
+    val produksi = h.biaya.sumOf { it.nilai }
+    val bulanan = h.bulanan.sumOf { it.biaya }
+    val adaBulanan = bulanan > 0 && h.hasilBulan > 0
+
+    val produksiUnit = if (qty > 0) produksi / qty else 0.0
+    val bulananUnit = if (qty > 0 && adaBulanan) bulanan / h.hasilBulan else 0.0
+    val hpp = produksiUnit + bulananUnit
+    val total = produksi + bulananUnit * qty
+
+    val baris = h.biaya.map {
+        Baris(
+            it.nama.ifBlank { "Biaya tanpa nama" },
+            if (it.dariBeli) "${fmtNum(it.pakai)} ${it.satuan}".trim() else "",
+            it.nilai,
+        )
+    } + if (bulananUnit <= 0) emptyList() else h.bulanan.map {
+        Baris(
+            it.nama.ifBlank { "Biaya bulanan" },
+            "bagian dari ${rp(it.biaya)} per bulan",
+            it.biaya / h.hasilBulan * qty,
         )
     }
-    val susut = biayaBahan * r.susut / 100.0
-    if (r.susut > 0) baris.add(BarisBiaya(Kelompok.Susut, "Susut bahan", "${fmtNum(r.susut)}%", susut))
-    for (l in r.lain) baris.add(BarisBiaya(Kelompok.Lain, l.nama.ifBlank { "Biaya tanpa nama" }, "", l.biaya))
-    val lain = r.lain.sumOf { it.biaya }
-    val total = biayaBahan + susut + lain
-    val qty = maxOf(r.hasil, 0.0)
-    val hpp = if (qty > 0) total / qty else 0.0
-    val harga = hpp * (1 + r.margin / 100.0)
-    val untung = harga - hpp
-    val bep = if (harga > 0 && qty > 0) ceil(total / harga - 1e-9).toInt() else 0
-    return Hasil(biayaBahan, susut, lain, total, qty, hpp, harga, untung, bep, untung * qty, baris)
+
+    val potonganSalah = h.potongan >= 100
+    val harga = if (potonganSalah) 0.0 else hpp * (1 + h.untung / 100) / (1 - h.potongan / 100)
+    return Hasil(
+        produksiUnit, bulananUnit, hpp, total, qty,
+        jualDi(harga, hpp, total, qty, h.potongan), baris,
+        kurangHasil = qty <= 0,
+        kurangHasilBulan = bulanan > 0 && h.hasilBulan <= 0,
+        potonganSalah = potonganSalah,
+    )
 }
 
-/** Hasil analisis bila Anda menjual di harga tertentu (harga di lapangan). */
-data class AnalisaHarga(
-    val harga: Double,
-    val untung: Double,
-    val marginHpp: Double,
-    val marginJual: Double,
-    val untungBatch: Double,
-    val bep: Int,
-)
-
-/** Margin dari HPP = untung / HPP. Margin dari harga jual = untung / harga jual. */
-fun analisaHarga(h: Hasil, harga: Double): AnalisaHarga {
-    val untung = harga - h.hpp
-    val mHpp = if (h.hpp > 0) untung / h.hpp * 100.0 else 0.0
-    val mJual = if (harga > 0) untung / harga * 100.0 else 0.0
-    val bep = if (harga > 0 && h.qty > 0 && untung > 0) ceil(h.total / harga - 1e-9).toInt() else 0
-    return AnalisaHarga(harga, untung, mHpp, mJual, untung * h.qty, bep)
+fun jualDi(harga: Double, hpp: Double, total: Double, qty: Double, persenPotongan: Double): Jual {
+    val potongan = harga * persenPotongan / 100
+    val bersih = harga - potongan
+    val untung = bersih - hpp
+    // Batas impas hanya ada kalau penjualan sekali produksi bisa menutup biayanya.
+    val tercapai = bersih > 0 && qty > 0 && total > 0 && untung >= -1e-6
+    // Hasil pecahan (mis. 2,5 kg) dibulatkan ke atas per 0,1; selain itu per satuan utuh.
+    val langkah = if (qty % 1.0 != 0.0) 10.0 else 1.0
+    val impas = if (tercapai) minOf(ceil(total / bersih * langkah - 1e-6) / langkah, qty) else 0.0
+    return Jual(
+        harga = harga,
+        potongan = potongan,
+        untung = untung,
+        persenHpp = if (hpp > 0) untung / hpp * 100 else 0.0,
+        persenJual = if (harga > 0) untung / harga * 100 else 0.0,
+        untungProduksi = untung * qty,
+        impas = impas,
+    )
 }
-
-private val rupiahFormat: NumberFormat =
-    NumberFormat.getIntegerInstance(Locale("id", "ID")).apply { isGroupingUsed = true }
-
-fun fmt1(v: Double): String = String.format(Locale("id", "ID"), "%.1f", v)
-
-fun pct(v: Double): String = fmt1(v) + "%"
-
-fun rpBertanda(v: Double): String =
-    (if (v > 0.5) "+" else if (v < -0.5) "-" else "") + rp(kotlin.math.abs(v))
-
-fun rp(v: Double): String = "Rp" + rupiahFormat.format(Math.round(v))
-
-fun fmtNum(d: Double): String =
-    if (d == d.toLong().toDouble()) d.toLong().toString() else d.toString()
 
 /** Data contoh supaya layar tidak kosong. Harga hanya ilustrasi. */
-fun sampleState(): AppState = AppState(
-    sample = true,
-    aktif = "r1",
-    banding = "r2",
-    bahan = listOf(
-        Bahan("b1", "Minyak atsiri jeruk purut", "ml", 1500.0),
-        Bahan("b2", "Alkohol 96%", "ml", 60.0),
-        Bahan("b3", "Pelarut nabati", "ml", 90.0),
-        Bahan("b4", "Air bersih", "ml", 3.0),
-        Bahan("b5", "Botol semprot 100 ml", "pcs", 2500.0),
-        Bahan("b6", "Label stiker", "pcs", 400.0),
-    ),
-    resep = listOf(
-        Resep(
-            id = "r1", nama = "Pengusir semut, pakai alkohol", hasil = 20.0, satuan = "botol",
-            susut = 5.0, margin = 50.0, hargaManual = 15000.0,
-            items = listOf(
-                ItemResep("i1", "b1", 60.0), ItemResep("i2", "b2", 1000.0), ItemResep("i3", "b4", 940.0),
-                ItemResep("i4", "b5", 20.0), ItemResep("i5", "b6", 20.0),
-            ),
-            lain = listOf(BiayaLain("l1", "Ongkos kirim bahan", 10000.0)),
+fun contohState(): AppState {
+    val a = Hitungan(
+        id = "c1", nama = "HPP 1: kemasan plastik", hasil = 50.0, satuan = "bungkus",
+        hasilBulan = 600.0, untung = 50.0,
+        biaya = listOf(
+            Biaya("a1", "Singkong", true, 0.0, 1.0, 5000.0, "kg", 10.0),
+            Biaya("a2", "Minyak goreng", true, 0.0, 2.0, 38000.0, "liter", 3.0),
+            Biaya("a3", "Kemasan plastik", true, 0.0, 100.0, 40000.0, "lembar", 50.0),
+            Biaya("a4", "Upah sendiri", total = 75000.0),
         ),
-        Resep(
-            id = "r2", nama = "Pengusir semut, tanpa alkohol", hasil = 20.0, satuan = "botol",
-            susut = 5.0, margin = 50.0,
-            items = listOf(
-                ItemResep("j1", "b1", 60.0), ItemResep("j2", "b3", 1000.0), ItemResep("j3", "b4", 940.0),
-                ItemResep("j4", "b5", 20.0), ItemResep("j5", "b6", 20.0),
-            ),
-            lain = listOf(BiayaLain("m1", "Ongkos kirim bahan", 10000.0)),
-        ),
-    ),
-)
+        bulanan = listOf(BiayaBulanan("t1", "Sewa tempat", 600000.0)),
+    )
+    val b = a.copy(
+        id = "c2", nama = "HPP 2: kemasan berdiri",
+        biaya = a.biaya.map {
+            if (it.id == "a3") it.copy(nama = "Kemasan berdiri", beliHarga = 120000.0) else it
+        },
+    )
+    return AppState(contoh = true, aktif = "c1", hitungan = listOf(a, b))
+}

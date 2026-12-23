@@ -1,6 +1,7 @@
 package id.hpp
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,85 +15,131 @@ import kotlinx.coroutines.withContext
 
 class HppViewModel(app: Application) : AndroidViewModel(app) {
 
-    var state by mutableStateOf(Store.load(app) ?: sampleState())
+    private val store = Store(app.filesDir)
+    private val muatan = store.muat()
+
+    var state by mutableStateOf(muatan.state ?: contohState())
+        private set
+
+    /** Pemberitahuan untuk pengguna; null bila tidak ada. */
+    var pesan by mutableStateOf(muatan.pesan)
         private set
 
     private var saveJob: Job? = null
+    private var tersimpan: AppState? = muatan.state
+    private var sudahDiberiTahu = false
+
+    fun tutupPesan() { pesan = null }
 
     private fun update(block: (AppState) -> AppState) {
         state = block(state)
-        scheduleSave()
-    }
-
-    private fun scheduleSave() {
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(500)
-            val snapshot = state
-            withContext(Dispatchers.IO) { Store.save(getApplication(), snapshot) }
+            val s = state
+            catat(s, withContext(Dispatchers.IO) { store.simpan(s) })
+        }
+    }
+
+    private fun catat(s: AppState, berhasil: Boolean) {
+        if (berhasil) {
+            tersimpan = s
+            sudahDiberiTahu = false
+        } else if (!sudahDiberiTahu) {
+            sudahDiberiTahu = true
+            pesan = "Data gagal disimpan. Periksa sisa penyimpanan perangkat."
         }
     }
 
     fun saveNow() {
         saveJob?.cancel()
-        Store.save(getApplication(), state)
+        val s = state
+        if (s != tersimpan) catat(s, store.simpan(s))
     }
 
-    override fun onCleared() {
-        saveNow()
+    override fun onCleared() = saveNow()
+
+    // ---- hitungan ----
+    private fun namaBaru(): String {
+        val dipakai = state.hitungan.map { it.nama }
+        return generateSequence(1) { it + 1 }.map { "HPP $it" }
+            .first { n -> dipakai.none { it == n || it.startsWith("$n:") } }
     }
 
-    // ---- bahan ----
-    fun tambahBahan() = update { it.copy(bahan = it.bahan + Bahan()) }
-
-    fun ubahBahan(id: String, f: (Bahan) -> Bahan) =
-        update { s -> s.copy(bahan = s.bahan.map { if (it.id == id) f(it) else it }) }
-
-    fun hapusBahan(id: String) = update { s ->
-        s.copy(
-            bahan = s.bahan.filter { it.id != id },
-            resep = s.resep.map { r -> r.copy(items = r.items.filter { it.bahanId != id }) },
-        )
+    fun baru() {
+        val h = Hitungan(nama = namaBaru())
+        update { it.copy(hitungan = it.hitungan + h, aktif = h.id) }
     }
 
-    fun jumlahResepPakai(bahanId: String): Int =
-        state.resep.count { r -> r.items.any { it.bahanId == bahanId } }
-
-    // ---- resep ----
-    fun resepBaru() {
-        val r = Resep()
-        update { it.copy(resep = it.resep + r, aktif = r.id) }
-    }
-
-    fun salinResep(id: String) {
-        val src = state.resep.firstOrNull { it.id == id } ?: return
-        val copy = src.copy(
+    fun salin(id: String) {
+        val asal = state.hitungan.firstOrNull { it.id == id } ?: return
+        val h = asal.copy(
             id = newId(),
-            nama = src.nama + " (salinan)",
-            items = src.items.map { it.copy(id = newId()) },
-            lain = src.lain.map { it.copy(id = newId()) },
+            nama = namaBaru(),
+            biaya = asal.biaya.map { it.copy(id = newId()) },
+            bulanan = asal.bulanan.map { it.copy(id = newId()) },
         )
-        update { it.copy(resep = it.resep + copy, aktif = copy.id) }
+        update { it.copy(hitungan = it.hitungan + h, aktif = h.id) }
     }
 
-    fun hapusResep(id: String) = update { s ->
-        val sisa = s.resep.filter { it.id != id }
+    fun hapus(id: String) = update { s ->
+        val sisa = s.hitungan.filter { it.id != id }
         s.copy(
-            resep = sisa,
-            aktif = if (s.aktif == id) sisa.firstOrNull()?.id ?: "" else s.aktif,
-            banding = if (s.banding == id) "" else s.banding,
+            hitungan = sisa,
+            sembunyi = s.sembunyi - id,
+            aktif = if (s.aktif == id) sisa.firstOrNull()?.id.orEmpty() else s.aktif,
         )
     }
-
-    fun ubahResep(id: String, f: (Resep) -> Resep) =
-        update { s -> s.copy(resep = s.resep.map { if (it.id == id) f(it) else it }) }
 
     fun pilih(id: String) = update { it.copy(aktif = id) }
 
-    fun pilihBanding(id: String) = update { it.copy(banding = id) }
+    fun ubah(id: String, f: (Hitungan) -> Hitungan) =
+        update { s -> s.copy(hitungan = s.hitungan.map { if (it.id == id) f(it) else it }) }
+
+    fun ubahBiaya(id: String, biayaId: String, f: (Biaya) -> Biaya) =
+        ubah(id) { h -> h.copy(biaya = h.biaya.map { if (it.id == biayaId) f(it) else it }) }
+
+    fun ubahBulanan(id: String, biayaId: String, f: (BiayaBulanan) -> BiayaBulanan) =
+        ubah(id) { h -> h.copy(bulanan = h.bulanan.map { if (it.id == biayaId) f(it) else it }) }
+
+    fun ikutBanding(id: String, ikut: Boolean) =
+        update { it.copy(sembunyi = if (ikut) it.sembunyi - id else it.sembunyi + id) }
 
     // ---- data contoh ----
-    fun tutupContoh() = update { it.copy(sample = false) }
+    fun tutupContoh() = update { it.copy(contoh = false) }
 
     fun kosongkan() = update { AppState() }
+
+    // ---- cadangan ----
+    fun simpanCadangan(uri: Uri) {
+        val teks = Berkas.tulis(state)
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")!!
+                        .use { it.write(teks.toByteArray()) }
+                }.isSuccess
+            }
+            pesan = if (ok) "Cadangan tersimpan." else "Cadangan gagal disimpan. Coba pilih tempat lain."
+        }
+    }
+
+    fun bukaCadangan(uri: Uri) {
+        viewModelScope.launch {
+            val s = withContext(Dispatchers.IO) {
+                runCatching {
+                    Berkas.baca(
+                        getApplication<Application>().contentResolver.openInputStream(uri)!!
+                            .use { it.readBytes().decodeToString() },
+                    )
+                }.getOrNull()
+            }
+            if (s == null) {
+                pesan = "Berkas ini bukan cadangan Kalkulator HPP. Data Anda tidak berubah."
+            } else {
+                update { s }
+                pesan = "Cadangan dibuka: ${s.hitungan.size} hitungan."
+            }
+        }
+    }
 }

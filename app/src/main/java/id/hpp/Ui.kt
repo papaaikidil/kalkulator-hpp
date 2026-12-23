@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,6 +28,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,21 +45,28 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    Bahan("Bahan", Icons.Outlined.Inventory2),
-    Resep("Resep", Icons.Outlined.Description),
-    Hasil("Hasil", Icons.Outlined.BarChart),
+    Hitung("Hitung", Icons.Outlined.Calculate),
+    Bandingkan("Bandingkan", Icons.Outlined.BarChart),
 }
 
 @Composable
 fun HppApp(vm: HppViewModel) {
     HppTheme {
-        var tab by rememberSaveable { mutableStateOf(Tab.Bahan) }
+        var tab by rememberSaveable { mutableStateOf(Tab.Hitung) }
         // Layar selebar 600dp ke atas (tablet) memakai menu samping dan dua kolom.
         val wide = LocalConfiguration.current.screenWidthDp >= 600
         val focus = LocalFocusManager.current
         // Saat keyboard terbuka, bar menu bawah disembunyikan. Dengan begitu Scaffold memakai
         // tinggi keyboard sebagai batas bawah isi, dan kolom yang sedang diisi tergulir ke atas keyboard.
         val keyboardTerbuka = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+        vm.pesan?.let { p ->
+            AlertDialog(
+                onDismissRequest = { vm.tutupPesan() },
+                text = { Text(p) },
+                confirmButton = { TextButton(onClick = { vm.tutupPesan() }) { Text("Mengerti") } },
+            )
+        }
 
         Scaffold(
             // Ketuk area kosong di mana saja: kursor hilang dan keyboard menutup.
@@ -110,9 +118,8 @@ fun HppApp(vm: HppViewModel) {
                         label = "layar",
                     ) { t ->
                         when (t) {
-                            Tab.Bahan -> BahanScreen(vm, wide)
-                            Tab.Resep -> ResepScreen(vm, wide) { tab = Tab.Hasil }
-                            Tab.Hasil -> HasilScreen(vm, wide)
+                            Tab.Hitung -> HitungScreen(vm, wide)
+                            Tab.Bandingkan -> BandingkanScreen(vm) { tab = Tab.Hitung }
                         }
                     }
                 }
